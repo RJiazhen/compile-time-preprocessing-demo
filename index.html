@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>编译期预处理实验 · 把客户端计算搬到构建期</title>
+  </head>
+  <body>
+    <main>
+      <small class="kicker">COMPILE-TIME　/　预处理实验</small>
+      <h1>把客户端算的那一遍，搬到构建期</h1>
+      <p>
+        编译期预处理不是「把代码提前跑一遍」这么笼统：真正的问题是<strong>哪几类数据可以完全离线算好</strong>，搬过去以后运行时少花多少钱、网络又多背多少字节。下面这份实验用同一套假数据——底部水平排布的色块飞向同心圆——把几类典型数据分别按「客户端现算」和「读取编译期产物」两条路径实际跑一遍。
+      </p>
+
+      <figure class="stage">
+        <b>同心圆拼接动画</b>
+        <div>
+          <canvas id="stage-canvas" width="1100" height="680"></canvas>
+        </div>
+        <figcaption>
+          所有色块一开始按水平队列排在底部，再按各自落位帧依次飞起、拼成多层同心圆。落位帧、每帧飞行轨迹和最终成品画面都在构建期预先算好。
+        </figcaption>
+      </figure>
+
+      <div class="controls">
+        <label>
+          数据规模
+          <select id="scale">
+            <option value="small">小 · 5 圈 150 块 · 180 帧</option>
+            <option value="medium" selected>中 · 8 圈 360 块 · 360 帧</option>
+            <option value="large">大 · 22 圈 2,046 块 · 520 帧</option>
+          </select>
+        </label>
+        <button id="run" type="button">重新运行对比</button>
+        <button id="toggle" type="button">暂停动画</button>
+        <span id="status">准备中…</span>
+      </div>
+
+      <section class="totals" aria-live="polite">
+        <div>
+          <span>一次完整播放 · 客户端现算</span>
+          <strong id="sum-client">–</strong>
+          <small>各类型耗时相加</small>
+        </div>
+        <div>
+          <span>编译期产物 · 新增传输</span>
+          <strong id="sum-bytes">–</strong>
+          <small>产物二进制体积</small>
+        </div>
+        <div>
+          <span>读取产物（解压 / 解码 / 解析）</span>
+          <strong id="sum-load">–</strong>
+          <small>运行时为拿到数据付出的时间</small>
+        </div>
+        <div class="win">
+          <span>净节省</span>
+          <strong id="sum-save">–</strong>
+          <small id="sum-save-note">客户端现算 − 读取产物</small>
+        </div>
+      </section>
+      <p class="dataset" id="dataset">–</p>
+
+      <section class="items">
+        <article class="item" data-item="plan">
+          <header><b>01　槽位与块计划</b><span class="tag worth">值得搬</span></header>
+          <p class="desc">同心圆槽位坐标、选中的海报和落位帧都在构建期算好，运行时只做二进制解析。</p>
+          <div class="metrics">
+            <div><span>客户端现算</span><strong id="plan-client">–</strong></div>
+            <div><span>新增传输</span><strong id="plan-bytes">–</strong></div>
+            <div><span>读取产物</span><strong id="plan-load">–</strong></div>
+          </div>
+          <div class="save"><span>净节省</span><strong id="plan-save">–</strong></div>
+          <p class="item-detail" id="plan-detail">–</p>
+        </article>
+
+        <article class="item" data-item="track">
+          <header><b>02　逐帧飞行轨迹</b><span class="tag worth">值得搬</span></header>
+          <p class="desc">按帧只记仍在飞的色块坐标，二阶差分 + gzip；运行时省掉每帧的路径计算。</p>
+          <div class="metrics">
+            <div><span>客户端现算</span><strong id="track-client">–</strong></div>
+            <div><span>新增传输</span><strong id="track-bytes">–</strong></div>
+            <div><span>读取产物</span><strong id="track-load">–</strong></div>
+          </div>
+          <div class="save"><span>净节省</span><strong id="track-save">–</strong></div>
+          <p class="item-detail" id="track-detail">–</p>
+        </article>
+
+        <article class="item" data-item="portrait">
+          <header><b>03　成品画像</b><span class="tag worth">值得搬</span></header>
+          <p class="desc">构建期把同心圆块计划渲染成一张图；运行时每帧一次 drawImage，不再逐块重绘。</p>
+          <div class="metrics">
+            <div><span>客户端现算</span><strong id="portrait-client">–</strong></div>
+            <div><span>新增传输</span><strong id="portrait-bytes">–</strong></div>
+            <div><span>读取产物</span><strong id="portrait-load">–</strong></div>
+          </div>
+          <div class="save"><span>净节省</span><strong id="portrait-save">–</strong></div>
+          <p class="item-detail" id="portrait-detail">–</p>
+        </article>
+
+        <article class="item" data-item="mask">
+          <header><b>04　到达帧纹理</b><span class="tag maybe">看情况</span></header>
+          <p class="desc">记录每个像素最早在哪一帧被覆盖；体积不大，但依赖层尺寸和行高约定。</p>
+          <div class="metrics">
+            <div><span>客户端现算</span><strong id="mask-client">–</strong></div>
+            <div><span>新增传输</span><strong id="mask-bytes">–</strong></div>
+            <div><span>读取产物</span><strong id="mask-load">–</strong></div>
+          </div>
+          <div class="save"><span>净节省</span><strong id="mask-save">–</strong></div>
+          <p class="item-detail" id="mask-detail">–</p>
+        </article>
+
+        <article class="item" data-item="image">
+          <header><b>05　海报小尺寸变体</b><span class="tag maybe">看情况</span></header>
+          <p class="desc">把原图缩放搬到构建期，多下一套变体；省下解码缩放的时间，换来额外流量。</p>
+          <div class="metrics">
+            <div><span>客户端现算</span><strong id="image-client">–</strong></div>
+            <div><span>新增传输</span><strong id="image-bytes">–</strong></div>
+            <div><span>读取产物</span><strong id="image-load">–</strong></div>
+          </div>
+          <div class="save"><span>净节省</span><strong id="image-save">–</strong></div>
+          <p class="item-detail" id="image-detail">–</p>
+        </article>
+
+        <article class="item" style="background: #fbfbfe">
+          <header><b>搬不动的那部分</b><span class="tag avoid">留在运行时</span></header>
+          <p class="desc">
+            「第几帧该画哪一张」「每帧画在屏幕的哪里」依赖实时镜头、视口尺寸、滚动位置和用户手势，这些不能离线化，只适合放进本地内存缓存或每帧计算。
+          </p>
+          <p class="item-detail">
+            编译期只接走「给定了输入素材和固定布局之后，结果唯一确定」的数据；把输入换成假数据，流程和账本也一样成立。
+          </p>
+        </article>
+      </section>
+
+      <section class="preview">
+        <figure class="preview-card">
+          <b>01　逐块现画</b>　<code>paintPortraitBlocks</code>
+          <canvas id="preview-blocks" class="preview-canvas" width="1100" height="680"></canvas>
+          <figcaption>每帧遍历所有槽位逐块 <code>drawImage</code>，槽位越多越贵。</figcaption>
+        </figure>
+        <figure class="preview-card">
+          <b>02　编译期整图</b>　<code>drawImage</code>
+          <canvas id="preview-image" class="preview-canvas" width="1100" height="680"></canvas>
+          <figcaption>构建期渲染一次并编码成 WebP；运行时解码一次，之后每帧只贴一张图。</figcaption>
+        </figure>
+      </section>
+
+      <p class="hint" id="hint">
+        Demo 用程序化生成的海报和假数据，规模比真实项目小很多；图像体积也比真实照片素材小。耗时随设备与浏览器波动，每次点击「重新运行对比」都会重测；传输体积在给定规模下是确定的。轨迹产物经过 gzip，其余产物按未压缩的二进制大小计。
+      </p>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

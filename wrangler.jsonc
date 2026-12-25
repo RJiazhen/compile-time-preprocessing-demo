@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "compile-time-preprocessing-demo",
+  // Keep in sync with today's deploy baseline for this project.
+  "compatibility_date": "2026-12-25",
+  // Serve the Vite production build as Workers Static Assets (no Worker script).
+  "assets": {
+    "directory": "./dist",
+  },
+  "observability": {
+    "enabled": true,
+  },
+  // Required by Workers Builds preview deploys (`npx wrangler preview`).
+  // Empty: this assets-only Worker has no Preview-specific bindings.
+  "previews": {},
+}
